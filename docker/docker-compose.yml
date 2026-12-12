@@ -1,0 +1,53 @@
+name: infra-rabbitmq  # explicit project name pins volume/network names regardless of checkout directory
+
+services:
+  rabbitmq:
+    # Our own wrapper image (FROM docker.io/rabbitmq) — built + cosign-signed in CI so the
+    # infra-ansible executor can verify it. `build:` is for local development ONLY; on the server a
+    # local build would run an unsigned image under the ghcr.io/uye-ltd/rabbitmq:latest tag and
+    # defeat the signature check. The executor pulls instead.
+    image: ghcr.io/uye-ltd/rabbitmq:latest
+    build:
+      context: ./rabbitmq
+    container_name: rabbitmq
+    # LOAD-BEARING. Mnesia stores everything under /var/lib/rabbitmq/mnesia/rabbit@$HOSTNAME.
+    # The executor recreates this container on every image update; without a pinned hostname Docker
+    # assigns a fresh random one and the broker boots against an empty database — silent data loss.
+    hostname: rabbitmq
+    restart: unless-stopped
+    # Deliberately no RABBITMQ_DEFAULT_USER / RABBITMQ_DEFAULT_PASS. They would be silently ignored:
+    # RabbitMQ only inserts the default user when the node is virgin AND no definitions file is
+    # configured to load — and rabbitmq.conf configures one. The node therefore boots with zero
+    # users and a 401 on the management API. On the server the executor ensures the administrator;
+    # locally scripts/init-admin.sh creates it.
+    ports:
+      # localhost only — apps reach the broker over rabbitmq-net with no host port at all.
+      # Management UI and metrics are for SSH tunnels / a host-level reverse proxy.
+      - "127.0.0.1:${RABBITMQ_AMQP_PORT:-5672}:5672"       # AMQP 0-9-1
+      - "127.0.0.1:${RABBITMQ_MGMT_PORT:-15672}:15672"     # management UI + HTTP API
+      - "127.0.0.1:${RABBITMQ_METRICS_PORT:-15692}:15692"  # prometheus metrics
+    volumes:
+      # NOTE: this service must declare NO host bind mounts. Config is baked into the image;
+      # state lives here.
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s  # cold boot replays the definitions file and can be slow on a small VPS
+    deploy:
+      resources:
+        limits:
+          memory: ${RABBITMQ_MEMORY_LIMIT:-1g}
+    networks:
+      - rabbitmq-net
+
+volumes:
+  rabbitmq-data:
+
+networks:
+  # App compose files join this with `external: true` and reach amqp://rabbitmq:5672 directly.
+  rabbitmq-net:
+    name: rabbitmq-net
+    driver: bridge

@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'docker/**'
+      - 'rabbitmq/**'
+      - 'scripts/**'
+      - '.github/workflows/**'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Validate Compose file
+        # `config` fully parses/interpolates the compose file and errors on anything invalid.
+        run: docker compose -f docker/docker-compose.yml config >/dev/null
+
+      - name: Validate definitions.json
+        run: |
+          jq empty docker/rabbitmq/definitions.json
+          echo "definitions.json is valid JSON"
+
+      - name: Syntax-check scripts
+        run: |
+          for f in scripts/*.sh; do bash -n "$f"; done
+
+      - name: Validate user descriptors
+        # The executor parses these with a whitelist (bare or single-quoted values); only the five
+        # USER_* keys are allowed.
+        run: |
+          for f in rabbitmq/users/*.user; do
+            bash -n "$f"
+            if grep -Ev '^(#.*|[[:space:]]*|USER_(TAGS|VHOST|CONFIGURE|WRITE|READ)=.*)$' "$f"; then
+              echo "::error file=$f::unexpected line (only USER_TAGS, USER_VHOST, USER_CONFIGURE, USER_WRITE, USER_READ)"
+              exit 1
+            fi
+            echo "ok: $f"
+          done
+
+  build:
+    name: Build, push, and sign rabbitmq image
+    needs: validate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write   # required for cosign OIDC keyless signing
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Log in to GHCR
+        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121  # v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: sigstore/cosign-installer@cad07c2e89fa2edd6e2d7bab4c1aa38e53f76003  # v4.1.1
+        with:
+          cosign-release: 'v2.6.5'
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: docker/rabbitmq
+          file: docker/rabbitmq/Dockerfile
+          tags: |
+            ghcr.io/uye-ltd/rabbitmq:latest
+            ghcr.io/uye-ltd/rabbitmq:${{ github.sha }}
+          push: true
+          provenance: false
+          sbom: false
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Sign image
+        run: |
+          cosign sign --yes \
+            --registry-username "${{ github.actor }}" \
+            --registry-password "${{ secrets.GITHUB_TOKEN }}" \
+            "ghcr.io/uye-ltd/rabbitmq@${{ steps.build.outputs.digest }}"

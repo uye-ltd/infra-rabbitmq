@@ -1,0 +1,11 @@
+# Server/local configuration — holds local development configuration.
+.env
+docker/.env
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# macOS
+.DS_Store

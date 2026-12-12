@@ -1,0 +1,59 @@
+{
+  "rabbit_version": "4.3.2",
+  "rabbitmq_version": "4.3.2",
+  "vhosts": [
+    { "name": "/" }
+  ],
+  "parameters": [],
+  "global_parameters": [],
+  "policies": [
+    {
+      "vhost": "/",
+      "name": "tasks-dlx",
+      "pattern": "^tasks$",
+      "apply-to": "queues",
+      "priority": 0,
+      "definition": {
+        "dead-letter-exchange": "tasks.dlx",
+        "dead-letter-routing-key": "tasks.dlq"
+      }
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "tasks.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "tasks",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "tasks.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "tasks.dlx",
+      "vhost": "/",
+      "destination": "tasks.dlq",
+      "destination_type": "queue",
+      "routing_key": "tasks.dlq",
+      "arguments": {}
+    }
+  ]
+}
