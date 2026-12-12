@@ -1,0 +1,20 @@
+# User descriptor for the go-worker app. Filename (minus .user) is the RabbitMQ username.
+#
+# The shape lives here; the password is seeded on the server by infra-ansible
+# (RABBITMQ_USER_GO_WORKER in /etc/uye-deploy/secrets/rabbitmq-users.env) and the executor applies
+# both on every cycle. Create new ones with scripts/new-app-user.sh. Only USER_TAGS, USER_VHOST,
+# USER_CONFIGURE, USER_WRITE and USER_READ are allowed.
+
+# Empty = no management access. Set to "monitoring" or "management" to grant UI/API scopes.
+USER_TAGS=
+
+USER_VHOST=/
+
+# Permission regexes, matched against resource names. go-worker publishes to and consumes from
+# `tasks`, and the DLX policy routes rejected messages to `tasks.dlq`.
+# `configure` is what the app may declare; the topology already exists (definitions.json), so this
+# only needs to cover redeclaration of the same queues, which AMQP clients do on connect.
+USER_CONFIGURE='^(tasks|tasks\.dlq)$'
+USER_WRITE='^(tasks|tasks\.dlx|tasks\.dlq)$'
+USER_READ='^(tasks|tasks\.dlq)$'
+
