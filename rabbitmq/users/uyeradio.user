@@ -1,0 +1,14 @@
+# User descriptor for uyeradio. Publishes to the exchange `uyeradio`, consumes from
+# `uyeradio.schedule`. The password is RABBITMQ_USER_UYERADIO.
+#
+# The topology is in definitions.json. CONFIGURE, the queues in WRITE and the exchanges in READ let
+# the app redeclare it identically. The default exchange (amq.default) is deliberately absent: with
+# it the app could publish into any queue. A redeclaration of an existing queue does not need it,
+# declaring a missing one does, so only the broker's definitions can create these queues.
+USER_TAGS=
+
+USER_VHOST=/
+
+USER_CONFIGURE='^(uyecast|uyeradio|uyeradio\.schedule(\.dlq)?|uyecast\.aired(\.dlq)?)$'
+USER_WRITE='^(uyeradio|uyecast\.aired|uyeradio\.schedule)$'
+USER_READ='^(uyecast|uyeradio|uyeradio\.schedule)$'
