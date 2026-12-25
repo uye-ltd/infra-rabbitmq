@@ -8,7 +8,7 @@ secrets in GitHub.
 - **AMQP** `amqp://rabbitmq:5672` from any container on the `rabbitmq-net` network
 - **Management UI** `127.0.0.1:15672` (SSH tunnel only)
 - **Prometheus metrics** `127.0.0.1:15692/metrics`
-- Topology (`tasks`, `tasks.dlq`, dead-letter policy) is versioned in `docker/rabbitmq/definitions.json`
+- Topology (`tasks`, `tasks.dlq`, dead-letter policy, the [uyecast/uyeradio topology](#uyecast-and-uyeradio)) is versioned in `docker/rabbitmq/definitions.json`
 - Users and permissions are reconciled by the executor every cycle from `rabbitmq/users/*.user`; passwords live in root-owned files under `/etc/uye-deploy/secrets/`
 
 ## How it fits together
@@ -74,6 +74,26 @@ USER_READ='^(tasks|tasks\.dlq)$'
 
 Shape in git, secret in the server file. Both are re-applied every cycle, so the broker converges on
 what is declared — including password rotations made through infra-ansible.
+
+## uyecast and uyeradio
+
+The message contract is `docs/contracts/` in the uyebroadcast (uyecast) repository; uyeradio keeps a
+copy. Each queue has a `<queue>.dlq`.
+
+| Exchange (topic) | Routing keys | Queue | Published by | Consumed by |
+|---|---|---|---|---|
+| `uyecast` | `day.*`, `channels` | `uyeradio.schedule` | `uyecast` | `uyeradio` |
+| `uyeradio` | `aired.*` | `uyecast.aired` | `uyeradio` | `uyecast` |
+
+- The queues carry their dead-letter **arguments**, not a policy: the contract has both applications
+  redeclare them identically, so a change of arguments means deleting the queues.
+- Neither user may write to the default exchange (`amq.default`), which would let it publish into
+  any queue. So an application can redeclare an existing queue but cannot create a missing one with
+  dead-lettering. A restart does not bring a deleted queue back either, because the unchanged
+  definitions file is skipped. Re-import it:
+  `docker exec rabbitmq rabbitmqctl import_definitions /etc/rabbitmq/definitions.json`
+- To declare the whole topology, each user may configure all of it, which includes deleting the
+  other side's queues.
 
 ## Changing the topology
 

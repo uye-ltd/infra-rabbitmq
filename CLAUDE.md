@@ -71,7 +71,9 @@ make tunnel HOST=user@server   # print the SSH tunnel command for the management
   running broker. Use `rabbitmqctl delete_queue`. `make definitions` shows actual state, not declared.
 - **Dead-lettering via policy, not queue arguments.** Queue arguments are immutable after declaration, so
   `x-dead-letter-exchange` baked into a queue definition could never be changed without deleting the
-  queue. The `tasks-dlx` policy attaches the same behaviour and can be edited freely.
+  queue. The `tasks-dlx` policy attaches the same behaviour and can be edited freely. Exception: the
+  `uyeradio.schedule` and `uyecast.aired` queues use arguments, because their contract has both apps
+  redeclare them (README "uyecast and uyeradio"). Their users must not get write on `amq.default`.
 - **Generate passwords with `openssl rand -hex 16`.** The obvious
   `tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32` aborts these scripts: `head` closes the pipe, `tr` takes
   SIGPIPE, and `set -o pipefail` turns that into exit 141. Hex also keeps passwords free of `/` and `@`,
