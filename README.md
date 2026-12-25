@@ -77,8 +77,7 @@ what is declared — including password rotations made through infra-ansible.
 
 ## uyecast and uyeradio
 
-The message contract is `docs/contracts/` in the uyebroadcast (uyecast) repository; uyeradio keeps a
-copy. Each queue has a `<queue>.dlq`.
+The message contract is `docs/contracts/` in the uyecast repository; uyeradio keeps a copy. Each queue has a `<queue>.dlq`.
 
 | Exchange (topic) | Routing keys | Queue | Published by | Consumed by |
 |---|---|---|---|---|
